@@ -252,13 +252,13 @@ fun drawVirtualCockpitTheme(canvas: DashCanvas, powerFX: PowerFXState, reactiveF
     drawNavViewportWidget( canvas = canvas, slot = stage.navSlot, slideOffsetX = stage.navSlideOffsetX, ctx = ctx, pal = pal, frameStyle = NavFrameStyle.SPORT_BEZEL )
     drawCockpitUpperPowerDial(canvas = canvas, slot = stage.upperAltSlot, pulse = pulse, ctx = ctx, pal = pal)
 
-    // 3. Symmetrical Lower-Left (Priority TPMS or Max/Avg/Trip) & Lower-Right (Battery/Voltage/Range/Peak) Stacks
+    // 3. Symmetrical Lower-Left (Priority TPMS or Max/Avg/Trip) & Lower-Right (Clock/Range/Peak) Stacks
     drawCockpitLowerStacks(canvas = canvas, mainCx = mainCx, mainOuterR = mainOuterR, footerTop = footerTop, stage = stage, ctx = ctx, pal = pal)
 
     // 4. Center 3D Machined Brushed-Chrome & Ruby Needle Main Speed Dial
     drawCockpitMainDial(canvas = canvas, cx = mainCx, cy = mainCy, outerR = mainOuterR, footerTop = footerTop, navEase = stage.navMixEase, pulse = pulse, ctx = ctx, pal = pal)
 
-    // 5. Brushed-Chrome Bottom Bar (Source + Mandatory HH:mm Clock + Scale)
+    // 5. Brushed-Chrome Bottom Bar (Source Chip + Apex-Dial Inline Battery Capsule + Sport Badge)
     drawCockpitBottomBar(canvas = canvas, footerTop = footerTop, stage = stage, ctx = ctx, pal = pal)
 
     canvas.restore()
@@ -583,37 +583,12 @@ private fun drawCockpitLowerStacks(canvas: DashCanvas, mainCx: Double, mainOuter
     }
 
     // === LOWER RIGHT STACK ===
-    // NEVER leaks 99% phone battery when vehicle battery is absent! Always renders `73.9V` when present!
+    // Row 1 hosts the displaced `HH:mm` clock: the live battery capsule now lives in the bottom bar,
+    // so the old percent/voltage block is removed instead of being shown twice. When the pack is
+    // unknown the bottom bar falls back to the clock, and this slot keeps the original heading data.
     if (bat.hasData) {
-        var lowBat = false
-        val _opt3 = bat.percent
-        if (_opt3 != null) {
-            val p = _opt3
-            lowBat = p <= 20
-        }
-        val col1Val = if (bat.percent != null) bat.percentText else (bat.voltageText ?: "--")
-        val col1Col = if (lowBat) pal.accentDanger else pal.textPrimary
-        canvas.drawText(text = bat.tag, x = rMinX, y = r1LblY, size = mSp(m, 12.5), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.LEFT)
-        canvas.drawText(text = col1Val, x = rMinX, y = r1ValY, size = mSp(m, 25.0), weight = DashFontWeight.HEAVY, color = col1Col, align = DashTextAlign.LEFT, monoDigits = true)
-
-        val col2Lbl: String
-        val col2Val: String
-        val _opt4 = bat.voltageText
-        if (_opt4 != null) {
-            val vt = _opt4
-            if (bat.percent != null) {
-                col2Lbl = "电压"
-                col2Val = vt
-            } else {
-                col2Lbl = "状态"
-                col2Val = "在线"
-            }
-        } else {
-            col2Lbl = "状态"
-            col2Val = if (lowBat) "偏低" else "充足"
-        }
-        canvas.drawText(text = col2Lbl, x = rMaxX, y = r1LblY, size = mSp(m, 12.5), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.RIGHT)
-        canvas.drawText(text = col2Val, x = rMaxX, y = r1ValY, size = mSp(m, 21.0), weight = DashFontWeight.HEAVY, color = pal.textSecondary, align = DashTextAlign.RIGHT, monoDigits = true)
+        canvas.drawText(text = "时间", x = rMinX, y = r1LblY, size = mSp(m, 12.5), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.LEFT)
+        canvas.drawText(text = snapshotClockText(s), x = rMaxX, y = r1ValY, size = mSp(m, 25.0), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.RIGHT, monoDigits = true)
     } else {
         val headingNorm = dRem(dRem(s.headingDegrees, 360.0) + 360.0, 360.0)
         canvas.drawText(text = "航向", x = rMinX, y = r1LblY, size = mSp(m, 12.5), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.LEFT)
@@ -625,9 +600,9 @@ private fun drawCockpitLowerStacks(canvas: DashCanvas, mainCx: Double, mainOuter
     drawChromeDivider(canvas = canvas, x1 = rMinX, x2 = rMaxX, y = div1Y, m = m)
 
     // Row 2: Range <-> Speed Scale (zero forbidden Altitude!)
-    val _opt5 = s.vehicleRangeKm
-    if (_opt5 != null) {
-        val rng = _opt5
+    val _opt3 = s.vehicleRangeKm
+    if (_opt3 != null) {
+        val rng = _opt3
         canvas.drawText(text = "续航", x = rMinX, y = r2Y, size = mSp(m, 13.0), weight = DashFontWeight.BOLD, color = rgba(242.0, 104.0, 118.0), align = DashTextAlign.LEFT)
         canvas.drawText(text = "${fmt1(rng)} km", x = rMaxX, y = r2Y, size = mSp(m, 19.5), weight = DashFontWeight.HEAVY, color = rgba(255.0, 96.0, 112.0), align = DashTextAlign.RIGHT, monoDigits = true)
     } else {
@@ -665,9 +640,90 @@ private fun drawCockpitBottomBar(canvas: DashCanvas, footerTop: Double, stage: R
     canvas.fillCircle(cx = x0 + mWx(m, 10.0), cy = barY, radius = mPx(m, 4.0), color = src.color)
     canvas.drawText(text = src.label, x = x0 + mWx(m, 22.0), y = barY, size = mSp(m, 13.5), weight = DashFontWeight.BOLD, color = pal.textSecondary, align = DashTextAlign.LEFT, monoDigits = true)
 
-    // Mandatory Current Time (`HH:mm`) centered in bottom bar
-    val midX = x0 + spanW * 0.50
-    canvas.drawText( text = snapshotClockText(s), x = midX, y = barY, size = mSp(m, 23.0), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.CENTER, monoDigits = true, glowColor = rgba(210.0, 226.0, 255.0, 0.18) )
+    // Center slot: Apex-Dial (`钛曜巨盘`) inline battery capsule (the HH:mm clock now lives in the right stack)
+    drawCockpitBottomBattery(canvas = canvas, x0 = x0, x1 = x1, barY = barY, ctx = ctx, pal = pal)
 
     canvas.drawText( text = "NoneBot SPORT", x = x1 - mWx(m, 6.0), y = barY, size = mSp(m, 12.5), weight = DashFontWeight.BOLD, color = pal.textMuted, align = DashTextAlign.RIGHT )
+}
+
+
+/// Apex-Dial (`钛曜巨盘`) inline battery capsule transplanted into the Virtual Cockpit bottom bar.
+///
+/// Reference layout on the 5" 848x480 cluster: `84%  [########--]  73.9V`
+/// - Pure-white percentage (Vermilion `<= 15%`, Amber `<= 28%` capsule) + calm emerald fill bar,
+///   driven by the same dt-eased `ctx.fx.batFrac` channel used by the Apex theme.
+/// - The detail slot shows live voltage only: remaining range keeps its own row in the right stack,
+///   so the capsule never duplicates it.
+/// - Strictly no phone-battery leak: with no vehicle pack data the slot falls back to the mandatory
+///   `HH:mm` clock instead of faking a vehicle SOC.
+private fun drawCockpitBottomBattery(canvas: DashCanvas, x0: Double, x1: Double, barY: Double, ctx: DashThemeContext, pal: DashThemePalette) {
+    val m = ctx.metrics
+    val s = ctx.s
+    val bat = ctx.battery
+    val fx = ctx.fx
+    val midX = x0 + (x1 - x0) * 0.50
+
+    if (!bat.hasData) {
+        canvas.drawText( text = snapshotClockText(s), x = midX, y = barY, size = mSp(m, 23.0), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.CENTER, monoDigits = true, glowColor = rgba(210.0, 226.0, 255.0, 0.18) )
+        return
+    }
+
+    var lowBat = false
+    var warnBat = false
+    val _opt4 = bat.percent
+    if (_opt4 != null) {
+        val p = _opt4
+        lowBat = p <= 15
+        warnBat = p <= 28
+    }
+    val barCol = if (lowBat) pal.accentDanger else (if (warnBat) pal.accentWarn else pal.accentRegen)
+    val pctCol = if (lowBat) pal.accentDanger else pal.textPrimary
+
+    val pctText = if (bat.percent != null) bat.percentText else (bat.voltageText ?: "--")
+    var detailText = ""
+    if (bat.percent != null) {
+        val _opt5 = bat.voltageText
+        if (_opt5 != null) {
+            val vt = _opt5
+            detailText = vt
+        } else {
+            detailText = if (lowBat) "电量偏低" else "电量充足"
+        }
+    }
+
+    // Keep the flanking source chip and sport badge clear at every resolution / keepout layout.
+    val freeL = x0 + mWx(m, 98.0)
+    val freeR = x1 - mWx(m, 112.0)
+    val avail = dMax(0.0, freeR - freeL)
+    val gap = mWx(m, 10.0)
+    val pctW = mWx(m,if (strLen(pctText) >= 4) 68.0 else 54.0)
+    val detailW = if (strLen(detailText) > 0) mWx(m,if (strLen(detailText) >= 6) 88.0 else 68.0) else 0.0
+    val barMinW = mWx(m, 44.0)
+    val showDetail = detailW > 0.0 && avail >= (pctW + detailW + barMinW + gap * 2.0)
+    val barW = dClamp(avail - pctW - (if (showDetail) detailW else 0.0) - gap * (if (showDetail) 2.0 else 1.0), 0.0, mWx(m, 236.0))
+    val clusterW = pctW + barW + (if (showDetail) detailW else 0.0) + gap * (if (showDetail) 2.0 else 1.0)
+    val startX = dClamp(midX - clusterW * 0.5, freeL, dMax(freeL, freeR - clusterW))
+
+    val barH = mHy(m, 9.5)
+    val barX = startX + pctW + gap
+    val trackY = barY - barH * 0.5 + mHy(m, 0.5)
+
+    canvas.drawText( text = pctText, x = startX, y = barY, size = mSp(m, 21.0), weight = DashFontWeight.HEAVY, color = pctCol, align = DashTextAlign.LEFT, monoDigits = true )
+
+    if (barW >= 8.0) {
+        val track = DashPath()
+        track.addRoundedRect(DashRect(x = barX, y = trackY, width = barW, height = barH), barH * 0.5)
+        canvas.fillPath(path = track, color = rgba(255.0, 255.0, 255.0, 0.14))
+
+        val fillW = barW * dClamp(fx.batFrac, 0.0, 1.0)
+        if (fillW > 2.5) {
+            val fillPath = DashPath()
+            fillPath.addRoundedRect(DashRect(x = barX, y = trackY, width = fillW, height = barH), barH * 0.5)
+            canvas.fillPath(path = fillPath, color = barCol)
+        }
+    }
+
+    if (showDetail) {
+        canvas.drawText( text = detailText, x = startX + clusterW, y = barY, size = mSp(m, 15.5), weight = DashFontWeight.HEAVY, color = pal.textPrimary, align = DashTextAlign.RIGHT, monoDigits = true )
+    }
 }
